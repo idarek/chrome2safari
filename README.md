@@ -7,7 +7,7 @@ This tool bypasses third-party cloud services by parsing Chrome's local JSON boo
 ## ✨ Key Features
 
 * **Interactive Profile Selection:** If you use multiple Chrome profiles, the script dynamically reads Chrome's `Local State` file. It presents a clean terminal menu displaying your actual profile names, allowing you to choose exactly which profile to synchronise.
-* **Smart UUID Mapping (Anti-iCloud Churn):** Safari requires a unique UUID for every bookmark. A blind overwrite generates new UUIDs, which causes iCloud to see a massive "delete all/re-add all" event — often resulting in duplicated folders on iOS. This script first reads your existing Safari database, maps the UUIDs of known URLs and folders, and reuses them. To iCloud, the sync simply looks like a minor delta update.
+* **Smart UUID Mapping (Anti-iCloud Churn):** Safari requires a unique UUID for every bookmark. A blind overwrite generates new UUIDs, which causes iCloud to see a massive "delete all/re-add all" event – often resulting in duplicated folders on iOS. This script first reads your existing Safari database, maps the UUIDs of known URLs and folders, and reuses them. To iCloud, the sync simply looks like a minor delta update.
 * **Automated Cache Management:** macOS aggressively caches browser preferences. The script uses Python's `subprocess` to safely halt Safari, release the database locks, write the new file, and kill the `cfprefsd` daemon to clear the memory cache automatically.
 * **Automatic Backups:** Before modifying anything, the script creates a timestamped backup of your existing Safari bookmarks in `~/Library/Safari/Bookmarks_Backup/`.
 * **Zero Dependencies:** Built entirely with standard Python 3 libraries (`json`, `plistlib`, `subprocess`, `uuid`). No `pip install` required.
@@ -41,5 +41,5 @@ It recursively maps Chrome's `url` and `folder` nodes to Safari's strictly requi
 
 ## 🛑 Limitations & Disclaimers
 
-* **One-Way Sync:** This is a destructive overwrite from Chrome — to — Safari. Chrome acts as the absolute master list. If you manually create a bookmark in Safari, it will be wiped out the next time you run this script.
+* **One-Way Sync:** This is a destructive overwrite from Chrome – to – Safari. Chrome acts as the absolute master list. If you manually create a bookmark in Safari, it will be wiped out the next time you run this script.
 * **Use at your own risk:** While the script automatically backs up your previous plist, modifying macOS browser databases directly carries inherent risks.
