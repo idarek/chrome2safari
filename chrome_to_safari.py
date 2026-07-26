@@ -119,19 +119,28 @@ def sync_bookmarks():
 
     # Phase 2: Safely shut down Safari
     print("\nStopping Safari to release database locks...")
-    # DEVNULL hides the error if Safari is already closed
     subprocess.run(['killall', 'Safari'], stderr=subprocess.DEVNULL)
-    time.sleep(1) # Give macOS a brief moment to fully release the file
+    time.sleep(1) 
 
-    # Phase 3: Data Parsing and UUID Mapping
+    if not os.path.exists(safari_path):
+        print("Error: Safari Bookmarks.plist not found! Please open Safari once to let it generate the default file, then run this script again.")
+        return
+
+    # Phase 3: Surgical Injection of Data
+    print("\nLoading existing Safari iCloud metadata...")
+    
+    # Backup the existing Safari file first
+    os.makedirs(backup_dir, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_path = os.path.join(backup_dir, f"Bookmarks_{timestamp}.plist")
+    shutil.copy2(safari_path, backup_path)
+
+    # Load Safari data with iCloud metadata intact
+    with open(safari_path, 'rb') as f:
+        safari_data = plistlib.load(f, fmt=plistlib.FMT_BINARY)
+        
     print("Mapping existing Safari UUIDs (preventing iCloud churn)...")
-    if os.path.exists(safari_path):
-        try:
-            with open(safari_path, 'rb') as f:
-                safari_data = plistlib.load(f, fmt=plistlib.FMT_BINARY)
-                build_uuid_maps(safari_data)
-        except Exception as e:
-            pass # Fails silently if file is empty or missing
+    build_uuid_maps(safari_data)
 
     print(f"Reading Chrome bookmarks from {selected_folder}...")
     try:
@@ -141,42 +150,29 @@ def sync_bookmarks():
         print(f"Error: Chrome bookmarks not found at {chrome_path}")
         return
 
-    # Automatic Backup Strategy
-    if os.path.exists(safari_path):
-        os.makedirs(backup_dir, exist_ok=True)
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_path = os.path.join(backup_dir, f"Bookmarks_{timestamp}.plist")
-        shutil.copy2(safari_path, backup_path)
-
-    # Build the root Safari plist structure
-    safari_bookmarks = {
-        'WebBookmarkFileVersion': 1,
-        'WebBookmarkType': 'WebBookmarkTypeList',
-        'Title': '',
-        'Children': [
-            {
-                'Title': 'BookmarksBar',
-                'WebBookmarkType': 'WebBookmarkTypeList',
-                'Children': [parse_chrome_node(c) for c in chrome_data['roots']['bookmark_bar']['children'] if parse_chrome_node(c)],
-                'WebBookmarkUUID': folder_to_uuid.get('BookmarksBar', generate_uuid())
-            },
-            {
-                'Title': 'BookmarksMenu',
-                'WebBookmarkType': 'WebBookmarkTypeList',
-                'Children': [parse_chrome_node(c) for c in chrome_data['roots']['other']['children'] if parse_chrome_node(c)],
-                'WebBookmarkUUID': folder_to_uuid.get('BookmarksMenu', generate_uuid())
-            }
-        ]
-    }
+    print("Injecting Chrome bookmarks into Safari's iCloud structure...")
+    
+    # Find Safari's existing root folders and replace only their children
+    for root_folder in safari_data.get('Children', []):
+        identifier = root_folder.get('WebBookmarkIdentifier')
+        title = root_folder.get('Title')
+        
+        # Inject into Safari's Favorites/Bookmarks Bar
+        if identifier == 'BookmarksBar' or title == 'BookmarksBar':
+            root_folder['Children'] = [parse_chrome_node(c) for c in chrome_data['roots']['bookmark_bar']['children'] if parse_chrome_node(c)]
+        
+        # Inject into Safari's standard Bookmarks Menu
+        elif identifier == 'BookmarksMenu' or title == 'BookmarksMenu':
+            root_folder['Children'] = [parse_chrome_node(c) for c in chrome_data['roots']['other']['children'] if parse_chrome_node(c)]
 
     # Phase 4: Write and Reset
-    print("Writing to Safari Bookmarks.plist...")
+    print("Writing modified data back to Safari Bookmarks.plist...")
     with open(safari_path, 'wb') as f:
-        plistlib.dump(safari_bookmarks, f, fmt=plistlib.FMT_BINARY)
+        plistlib.dump(safari_data, f, fmt=plistlib.FMT_BINARY)
     
     print("Restarting macOS preference daemon to clear old cache...")
     subprocess.run(['killall', 'cfprefsd'], stderr=subprocess.DEVNULL)
-    time.sleep(1) # Ensure daemon has fully reset
+    time.sleep(1)
 
     print("\nSynchronisation complete! You can now launch Safari.")
 
